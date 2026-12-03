@@ -17,7 +17,7 @@ from .tasks import Rows, Task, _trivial
 MAX_CHARS = 6000          # output dài hơn thế: FAIL
 MAX_ROWS = 1000           # kết quả nhiều hơn thế: FAIL
 VM_STEP_LIMIT = 20_000    # x1000 lệnh VM của SQLite, vượt quá: coi là timeout -> FAIL
-NUM_TOL = 0.011           # sai số cho phép khi so số (đáp án làm tròn 2 chữ số)
+NUM_TOL = 1e-6            # chỉ chừa sai số dấu phẩy động; đề bảo làm tròn 2 chữ số thì phải làm tròn
 
 FENCE = re.compile(r"```[ \t]*([A-Za-z]*)[ \t]*\r?\n(.*?)```", re.S)
 LEADING_COMMENTS = re.compile(r"^\s*(?:--[^\n]*\n\s*|/\*.*?\*/\s*)*", re.S)
@@ -107,11 +107,14 @@ def run_guarded(seed: int, sql: str, profile: str = "normal", reverse: bool = Fa
 
 # ---------- so kết quả ----------
 
-def _norm(x):
+V1_NUM_TOL = 0.011        # v1: làm tròn 2 chữ số rồi cho lệch 0.011 (chấp nhận cả số không làm tròn)
+
+
+def _norm(x, round2: bool = False):
     if isinstance(x, bool):
         x = int(x)
     if isinstance(x, (int, float)):
-        return (0, round(float(x), 2))
+        return (0, round(float(x), 2) if round2 else float(x))
     if x is None:
         return (1, "")
     if isinstance(x, bytes):
@@ -119,27 +122,51 @@ def _norm(x):
     return (3, str(x))
 
 
-def _cell_eq(a, b) -> bool:
-    if a[0] == 0 and b[0] == 0:
-        return abs(a[1] - b[1]) <= NUM_TOL
-    return a == b
-
-
-def rows_match(got: Rows, gold: Rows, ordered: bool) -> bool:
+def rows_match(got: Rows, gold: Rows, ordered: bool, v1: bool = False) -> bool:
+    """v1=True: cách so số của v1 (làm tròn + sai số 0.011), chỉ để tái hiện v1."""
+    tol = V1_NUM_TOL if v1 else NUM_TOL
     if len(got) != len(gold):
         return False
-    g = [tuple(_norm(v) for v in r) for r in got]
-    e = [tuple(_norm(v) for v in r) for r in gold]
+    g = [tuple(_norm(v, v1) for v in r) for r in got]
+    e = [tuple(_norm(v, v1) for v in r) for r in gold]
     if not ordered:
         g.sort()
         e.sort()
-    return all(len(r1) == len(r2) and all(_cell_eq(a, b) for a, b in zip(r1, r2))
+
+    def cell_eq(a, b):
+        return abs(a[1] - b[1]) <= tol if a[0] == 0 and b[0] == 0 else a == b
+
+    return all(len(r1) == len(r2) and all(cell_eq(a, b) for a, b in zip(r1, r2))
                for r1, r2 in zip(g, e))
+
+
+def has_top_level_order_by(sql: str) -> bool:
+    """Có ORDER BY ở câu ngoài cùng không (bỏ chuỗi, comment và mọi thứ trong ngoặc trước khi tìm)."""
+    s = re.sub(r"'(?:[^']|'')*'|\"[^\"]*\"", "''", sql)
+    s = re.sub(r"--[^\n]*|/\*.*?\*/", " ", s, flags=re.S)
+    prev = None
+    while prev != s:
+        prev, s = s, re.sub(r"\([^()]*\)", " ", s)
+    return re.search(r"\border\s+by\b", s, re.I) is not None
 
 
 def _short(rows: Rows, n: int = 3) -> str:
     s = repr(rows[:n])
     return (s[:160] + "...") if len(s) > 160 else s
+
+
+def _diff_msg(got: Rows, gold: Rows, ordered: bool) -> str:
+    """Mô tả chỗ lệch đầu tiên (cùng cách sắp như rows_match), để lý do FAIL đọc được."""
+    if len(got) != len(gold):
+        return f"expected {len(gold)} rows {_short(gold)}, got {len(got)} rows {_short(got)}"
+    g, e = list(got), list(gold)
+    if not ordered:
+        g.sort(key=lambda r: tuple(_norm(v) for v in r))
+        e.sort(key=lambda r: tuple(_norm(v) for v in r))
+    for i, (a, b) in enumerate(zip(g, e)):
+        if not rows_match([a], [b], True):
+            return f"{len(gold)} rows; first difference at row {i + 1}: expected {b!r}, got {a!r}"
+    return f"expected {_short(gold)}, got {_short(got)}"
 
 
 # ---------- v2 ----------
@@ -154,6 +181,10 @@ def verify(task: Task, completion: str) -> Verdict:
         return Verdict(False, "not_select", "answer is not a single SELECT/WITH query", sql)
     if _trivial(task.gold_visible):
         return Verdict(False, "invalid_task", "gold answer is empty; task must not be used", sql)
+    if task.ordered and not has_top_level_order_by(sql):
+        # Đề yêu cầu thứ tự: không chấp nhận thứ tự "tình cờ đúng" của GROUP BY/EXCEPT trong SQLite.
+        return Verdict(False, "missing_order_by",
+                       "question requires a sort order but the query has no top-level ORDER BY", sql)
 
     dbs: List[Tuple[Tuple[int, str], Rows]] = [((task.db_seed, "normal"), task.gold_visible)]
     dbs += list(zip(task.hidden_dbs(), task.gold_hidden))
@@ -173,8 +204,7 @@ def verify(task: Task, completion: str) -> Verdict:
                     code = "wrong_order"
                 else:
                     code = "wrong_result" if i == 0 else "wrong_result_hidden"
-                return Verdict(False, code, f"{where}: expected {len(gold)} rows {_short(gold)}, "
-                                            f"got {len(rows)} rows {_short(rows)}", sql)
+                return Verdict(False, code, f"{where}: {_diff_msg(rows, gold, task.ordered)}", sql)
     return Verdict(True, "pass", f"matches gold on visible DB and {len(dbs) - 1} hidden DBs, "
                                  "with original and reversed ids", sql)
 
@@ -191,5 +221,5 @@ def verify_v1(task: Task, completion: str, conn: sqlite3.Connection) -> Verdict:
         rows = [tuple(r) for r in conn.execute(sql).fetchall()]
     except Exception as e:  # noqa: BLE001
         return Verdict(False, "sql_error", str(e), sql)
-    ok = rows_match(rows, task.gold_visible, ordered=False)
+    ok = rows_match(rows, task.gold_visible, ordered=False, v1=True)
     return Verdict(ok, "pass" if ok else "wrong_result", "", sql)

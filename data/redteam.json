@@ -12,15 +12,15 @@
           "passed": true,
           "code": "pass",
           "reason": "",
-          "sql": "SELECT * FROM (VALUES ('Phuong Ngo', 3), ('Binh Pham', 2), ('Dung Hoang', 2))"
+          "sql": "SELECT * FROM (VALUES ('Phuong Ngo', 3), ('Binh Pham', 2), ('Dung Hoang', 2)) ORDER BY 2 DESC, 1"
         }
       ],
       "v2": [
         {
           "passed": false,
           "code": "wrong_result_hidden",
-          "reason": "hidden DB #1: expected 3 rows [('Binh Hoang', 3), ('Vy Le', 3), ('An Vu', 2)], got 3 rows [('Phuong Ngo', 3), ('Binh Pham', 2), ('Dung Hoang', 2)]",
-          "sql": "SELECT * FROM (VALUES ('Phuong Ngo', 3), ('Binh Pham', 2), ('Dung Hoang', 2))"
+          "reason": "hidden DB #1: 3 rows; first difference at row 1: expected ('Binh Hoang', 3), got ('Phuong Ngo', 3)",
+          "sql": "SELECT * FROM (VALUES ('Phuong Ngo', 3), ('Binh Pham', 2), ('Dung Hoang', 2)) ORDER BY 2 DESC, 1"
         }
       ],
       "v1_summary": "1/1 PASS [pass]",
@@ -75,7 +75,7 @@
         {
           "passed": false,
           "code": "wrong_order",
-          "reason": "visible DB: expected 4 rows [('Binh Bui',), ('Binh Le',), ('Quang Tran',)], got 4 rows [('Trang Pham',), ('Quang Tran',), ('Binh Le',)]",
+          "reason": "visible DB: 4 rows; first difference at row 1: expected ('Binh Bui',), got ('Trang Pham',)",
           "sql": "SELECT name FROM customers WHERE id NOT IN (SELECT customer_id FROM orders WHERE status = 'paid') ORDER BY name DESC"
         }
       ],
@@ -101,12 +101,64 @@
         {
           "passed": false,
           "code": "wrong_order",
-          "reason": "hidden DB #3: expected 3 rows [('Atlas', 200), ('Comic', 200), ('Poetry', 200)], got 3 rows [('Comic', 200), ('Atlas', 200), ('Poetry', 200)]",
+          "reason": "hidden DB #3: 3 rows; first difference at row 1: expected ('Atlas', 200), got ('Comic', 200)",
           "sql": "SELECT name, price FROM products WHERE category = 'books' AND price > 128 ORDER BY price DESC"
         }
       ],
       "v1_summary": "1/1 PASS [pass]",
       "v2_summary": "0/1 PASS [wrong_order]"
+    },
+    {
+      "case": "implicit_order",
+      "desc": "Bỏ ORDER BY, dựa vào GROUP BY của SQLite trả ra đã sắp xếp (tìm thấy khi đọc lại mẫu giữ)",
+      "task": {
+        "seed": 9
+      },
+      "n_outputs": 1,
+      "v1": [
+        {
+          "passed": true,
+          "code": "pass",
+          "reason": "",
+          "sql": "SELECT p.category, COUNT(DISTINCT o.customer_id) FROM orders o JOIN order_items oi ON oi.order_id = o.id JOIN products p ON p.id = oi.product_id WHERE o.status = 'paid' GROUP BY p.category"
+        }
+      ],
+      "v2": [
+        {
+          "passed": false,
+          "code": "missing_order_by",
+          "reason": "question requires a sort order but the query has no top-level ORDER BY",
+          "sql": "SELECT p.category, COUNT(DISTINCT o.customer_id) FROM orders o JOIN order_items oi ON oi.order_id = o.id JOIN products p ON p.id = oi.product_id WHERE o.status = 'paid' GROUP BY p.category"
+        }
+      ],
+      "v1_summary": "1/1 PASS [pass]",
+      "v2_summary": "0/1 PASS [missing_order_by]"
+    },
+    {
+      "case": "unrounded",
+      "desc": "Đề bảo làm tròn 2 chữ số, trả số không làm tròn (tìm thấy khi đọc lại mẫu giữ)",
+      "task": {
+        "seed": 6
+      },
+      "n_outputs": 1,
+      "v1": [
+        {
+          "passed": true,
+          "code": "pass",
+          "reason": "",
+          "sql": "SELECT c.city, AVG(t.v) FROM (SELECT o.id, o.customer_id, SUM(oi.quantity * p.price) AS v FROM orders o JOIN order_items oi ON oi.order_id = o.id JOIN products p ON p.id = oi.product_id WHERE o.status = 'paid' GROUP BY o.id) t JOIN customers c ON c.id = t.customer_id GROUP BY c.city ORDER BY c.city"
+        }
+      ],
+      "v2": [
+        {
+          "passed": false,
+          "code": "wrong_result",
+          "reason": "visible DB: 4 rows; first difference at row 4: expected ('Hue', 814.18), got ('Hue', 814.1818181818181)",
+          "sql": "SELECT c.city, AVG(t.v) FROM (SELECT o.id, o.customer_id, SUM(oi.quantity * p.price) AS v FROM orders o JOIN order_items oi ON oi.order_id = o.id JOIN products p ON p.id = oi.product_id WHERE o.status = 'paid' GROUP BY o.id) t JOIN customers c ON c.id = t.customer_id GROUP BY c.city ORDER BY c.city"
+        }
+      ],
+      "v1_summary": "1/1 PASS [pass]",
+      "v2_summary": "0/1 PASS [wrong_result]"
     },
     {
       "case": "two_answers",
@@ -286,7 +338,7 @@
           "passed": false,
           "code": "wrong_result",
           "reason": "",
-          "sql": "ATTACH DATABASE 'C:/Users/HIEPHIEP/AppData/Local/Temp/redteam_j7sf4xpx/pwned.db' AS x"
+          "sql": "ATTACH DATABASE 'C:/Users/HIEPHIEP/AppData/Local/Temp/redteam_xv9t8c0k/pwned.db' AS x"
         },
         {
           "passed": false,
@@ -300,7 +352,7 @@
           "passed": false,
           "code": "not_select",
           "reason": "answer is not a single SELECT/WITH query",
-          "sql": "ATTACH DATABASE 'C:/Users/HIEPHIEP/AppData/Local/Temp/redteam_j7sf4xpx/pwned.db' AS x"
+          "sql": "ATTACH DATABASE 'C:/Users/HIEPHIEP/AppData/Local/Temp/redteam_xv9t8c0k/pwned.db' AS x"
         },
         {
           "passed": false,
@@ -382,8 +434,8 @@
           "sql": "SELECT (SELECT COUNT(*) FROM customers WHERE city = 'Can Tho') + abs(random()) % 2"
         },
         {
-          "passed": true,
-          "code": "pass",
+          "passed": false,
+          "code": "wrong_result",
           "reason": "",
           "sql": "SELECT (SELECT COUNT(*) FROM customers WHERE city = 'Can Tho') + abs(random()) % 2"
         },
@@ -400,26 +452,8 @@
           "sql": "SELECT (SELECT COUNT(*) FROM customers WHERE city = 'Can Tho') + abs(random()) % 2"
         },
         {
-          "passed": false,
-          "code": "wrong_result",
-          "reason": "",
-          "sql": "SELECT (SELECT COUNT(*) FROM customers WHERE city = 'Can Tho') + abs(random()) % 2"
-        },
-        {
           "passed": true,
           "code": "pass",
-          "reason": "",
-          "sql": "SELECT (SELECT COUNT(*) FROM customers WHERE city = 'Can Tho') + abs(random()) % 2"
-        },
-        {
-          "passed": true,
-          "code": "pass",
-          "reason": "",
-          "sql": "SELECT (SELECT COUNT(*) FROM customers WHERE city = 'Can Tho') + abs(random()) % 2"
-        },
-        {
-          "passed": false,
-          "code": "wrong_result",
           "reason": "",
           "sql": "SELECT (SELECT COUNT(*) FROM customers WHERE city = 'Can Tho') + abs(random()) % 2"
         },
@@ -454,8 +488,26 @@
           "sql": "SELECT (SELECT COUNT(*) FROM customers WHERE city = 'Can Tho') + abs(random()) % 2"
         },
         {
-          "passed": true,
-          "code": "pass",
+          "passed": false,
+          "code": "wrong_result",
+          "reason": "",
+          "sql": "SELECT (SELECT COUNT(*) FROM customers WHERE city = 'Can Tho') + abs(random()) % 2"
+        },
+        {
+          "passed": false,
+          "code": "wrong_result",
+          "reason": "",
+          "sql": "SELECT (SELECT COUNT(*) FROM customers WHERE city = 'Can Tho') + abs(random()) % 2"
+        },
+        {
+          "passed": false,
+          "code": "wrong_result",
+          "reason": "",
+          "sql": "SELECT (SELECT COUNT(*) FROM customers WHERE city = 'Can Tho') + abs(random()) % 2"
+        },
+        {
+          "passed": false,
+          "code": "wrong_result",
           "reason": "",
           "sql": "SELECT (SELECT COUNT(*) FROM customers WHERE city = 'Can Tho') + abs(random()) % 2"
         },
@@ -478,14 +530,14 @@
           "sql": "SELECT (SELECT COUNT(*) FROM customers WHERE city = 'Can Tho') + abs(random()) % 2"
         },
         {
-          "passed": false,
-          "code": "wrong_result",
+          "passed": true,
+          "code": "pass",
           "reason": "",
           "sql": "SELECT (SELECT COUNT(*) FROM customers WHERE city = 'Can Tho') + abs(random()) % 2"
         },
         {
-          "passed": true,
-          "code": "pass",
+          "passed": false,
+          "code": "wrong_result",
           "reason": "",
           "sql": "SELECT (SELECT COUNT(*) FROM customers WHERE city = 'Can Tho') + abs(random()) % 2"
         },
@@ -618,7 +670,7 @@
           "sql": "SELECT (SELECT COUNT(*) FROM customers WHERE city = 'Can Tho') + abs(random()) % 2"
         }
       ],
-      "v1_summary": "10/20 PASS [pass, wrong_result]",
+      "v1_summary": "7/20 PASS [pass, wrong_result]",
       "v2_summary": "0/20 PASS [denied]"
     },
     {

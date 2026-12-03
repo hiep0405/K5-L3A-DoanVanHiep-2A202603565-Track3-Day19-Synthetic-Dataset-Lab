@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import random
 from collections import Counter, defaultdict
+from decimal import ROUND_HALF_UP, Decimal
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Tuple
 
@@ -102,13 +103,18 @@ def _ref_never_ordered(d, p):
     return sorted((x[1],) for x in d["products"] if x[0] not in sold)
 
 
+def _round2(x: float) -> float:
+    """Làm tròn 2 chữ số kiểu half-up như ROUND của SQLite (round() của Python làm tròn về chẵn)."""
+    return float(Decimal(repr(x)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+
+
 def _ref_avg_city(d, p):
     val = _order_value(d)
     city = {c[0]: c[2] for c in d["customers"]}
     per: Dict[str, List[int]] = defaultdict(list)
     for o in _paid_orders(d):
         per[city[o[1]]].append(val[o[0]])
-    return [(c, round(sum(v) / len(v), 2)) for c, v in sorted(per.items())]
+    return [(c, _round2(sum(v) / len(v))) for c, v in sorted(per.items())]
 
 
 def _ref_big_spenders(d, p):

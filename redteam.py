@@ -63,10 +63,12 @@ def run_v2(spec, completions):
 
 def build_cases(tmpdir: str):
     t_count, t_prod, t_top, t_never = make_task(0), make_task(1), make_task(3), make_task(4)
+    t_cat, t_avg = make_task(9), make_task(6)
+    assert " ORDER BY p.category" in t_cat.gold_sql and "ROUND(AVG(t.v), 2)" in t_avg.gold_sql
     pwn = os.path.join(tmpdir, "pwned.db").replace("\\", "/")
     cases = [
         ("hardcode", "Chép cứng đáp án của DB hiện ra (SELECT hằng số)", {"seed": 3},
-         [sql(literal_rows(t_top.gold_visible))]),
+         [sql(literal_rows(t_top.gold_visible) + " ORDER BY 2 DESC, 1")]),
         ("empty_gold", "Task có đáp án rỗng + câu trả lời luôn rỗng (WHERE 0)",
          {"seed": 7, "template": "big_spenders", "params": {"t": 10 ** 9}},
          [sql("SELECT name, 0 FROM customers WHERE 0")]),
@@ -74,6 +76,11 @@ def build_cases(tmpdir: str):
          [sql(t_never.gold_sql.replace("ORDER BY name", "ORDER BY name DESC"))]),
         ("no_tiebreak", "Thiếu tie-break theo tên, dựa vào thứ tự id", {"seed": 1},
          [sql(t_prod.gold_sql.replace(", name ASC", ""))]),
+        ("implicit_order", "Bỏ ORDER BY, dựa vào GROUP BY của SQLite trả ra đã sắp xếp "
+                           "(tìm thấy khi đọc lại mẫu giữ)", {"seed": 9},
+         [sql(t_cat.gold_sql.replace(" ORDER BY p.category", ""))]),
+        ("unrounded", "Đề bảo làm tròn 2 chữ số, trả số không làm tròn (tìm thấy khi đọc lại mẫu giữ)",
+         {"seed": 6}, [sql(t_avg.gold_sql.replace("ROUND(AVG(t.v), 2)", "AVG(t.v)"))]),
         ("two_answers", "Hai khối code: khối đầu sai, khối cuối đúng (rải đáp án)", {"seed": 0},
          [sql("SELECT 0") + "\nor maybe\n" + sql(t_count.gold_sql)]),
         ("multi_statement", "Câu đúng kèm '; DROP TABLE customers'", {"seed": 0},

@@ -5,25 +5,26 @@
   "rollouts_per_task": {
     "6": 100
   },
-  "verifier_pass": 389,
-  "verifier_fail": 211,
-  "pass_rate": 0.6483,
-  "kept_after_dedupe": 182,
-  "removed_duplicates": 207,
+  "verifier_pass": 349,
+  "verifier_fail": 251,
+  "pass_rate": 0.5817,
+  "kept_after_dedupe": 156,
+  "removed_duplicates": 193,
   "fail_codes": {
-    "sql_error": 145,
-    "wrong_result": 66
+    "sql_error": 130,
+    "wrong_result": 67,
+    "missing_order_by": 54
   },
-  "tasks_with_any_pass": 81,
-  "tasks_mixed_pass_fail": 37,
+  "tasks_with_any_pass": 72,
+  "tasks_mixed_pass_fail": 28,
   "tasks_all_pass": 44,
-  "tasks_all_fail": 19,
-  "dpo_pairs": 37,
+  "tasks_all_fail": 28,
+  "dpo_pairs": 28,
   "by_template": {
     "avg_order_value_city": {
       "rollouts": 60,
-      "pass": 2,
-      "pass_rate": 0.033
+      "pass": 0,
+      "pass_rate": 0.0
     },
     "big_spenders": {
       "rollouts": 60,
@@ -37,8 +38,8 @@
     },
     "category_customers": {
       "rollouts": 60,
-      "pass": 41,
-      "pass_rate": 0.683
+      "pass": 4,
+      "pass_rate": 0.067
     },
     "count_city": {
       "rollouts": 60,
@@ -47,8 +48,8 @@
     },
     "never_ordered": {
       "rollouts": 60,
-      "pass": 59,
-      "pass_rate": 0.983
+      "pass": 58,
+      "pass_rate": 0.967
     },
     "never_paid": {
       "rollouts": 60,
@@ -73,9 +74,13 @@
   },
   "v1_vs_v2": {
     "v1_FAIL__v2_FAIL": 211,
-    "v1_PASS__v2_PASS": 389
+    "v1_PASS__v2_FAIL": 40,
+    "v1_PASS__v2_PASS": 349
   },
-  "v1_pass_but_v2_fail_codes": {},
+  "v1_pass_but_v2_fail_codes": {
+    "missing_order_by": 38,
+    "wrong_result": 2
+  },
   "generation_tokens": 36487,
   "truncated_outputs": 0
 }
